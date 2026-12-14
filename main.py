@@ -1,5 +1,6 @@
 import argparse
 import os
+from pathlib import Path
 
 import pandas as pd
 from dotenv import load_dotenv
@@ -46,15 +47,33 @@ def run_pipeline(symbol, start, end, freq, api_key=None):
     return result
 
 
+def run_study(symbol, start, end, freq, api_key=None, starting_cash=1000):
+    """Prepare market history, compare the existing models, then backtest each."""
+    from train_models import train_and_evaluate
+
+    features = run_pipeline(symbol, start, end, freq, api_key)
+    ready, _ = select_model_rows(features)
+    prices = pd.read_csv(Path("data/cleaned") / f"{symbol}_{start}_{end}.csv")
+    output_dir = Path("data/experiments") / f"{symbol}_{start}_{end}"
+    results = train_and_evaluate(
+        ready, ["validation", "test"], prices=prices,
+        output_dir=output_dir, starting_cash=starting_cash,
+    )
+    results.to_csv(output_dir / "two_model_results.csv", index=False)
+    print(f"Saved prediction metrics and backtest records to {output_dir.resolve()}")
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("symbol")
     parser.add_argument("start")
     parser.add_argument("end")
     parser.add_argument("freq", choices=["daily"])
+    parser.add_argument("--starting-cash", type=float, default=1000)
     args = parser.parse_args()
     load_dotenv()
-    run_pipeline(args.symbol, args.start, args.end, args.freq, os.getenv("API_KEY"))
+    run_study(args.symbol, args.start, args.end, args.freq, os.getenv("API_KEY"), args.starting_cash)
 
 
 if __name__ == "__main__":

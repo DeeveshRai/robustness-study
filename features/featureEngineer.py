@@ -45,20 +45,17 @@ class FeatureEngineer:
             * np.sqrt(252)
         )
 
-        atr = ta.atr(self.data["adjHigh"], self.data["adjLow"], self.data["adjClose"], length=14)
-        self.features["atr14_norm"] = atr / self.data["adjClose"] if atr is not None else np.nan
+        self.features["atr14_norm"] = ta.atr(self.data["adjHigh"], self.data["adjLow"], self.data["adjClose"], length=14)
 
-        #AI
         bbands = ta.bbands(self.data["adjClose"], length=20, std=2)
-        bbu_col = next((c for c in (bbands.columns if bbands is not None else []) if c.startswith("BBU_")), None)
-        bbl_col = next((c for c in (bbands.columns if bbands is not None else []) if c.startswith("BBL_")), None)
+        bbu_col = next((c for c in bbands.columns if c.startswith("BBU_")), None)
+        bbl_col = next((c for c in bbands.columns if c.startswith("BBL_")), None)
 
         if bbu_col and bbl_col:
             self.features["bollinger_width20"] = (bbands[bbu_col] - bbands[bbl_col]) / self.data["adjClose"]
         else:
             self.features["bollinger_width20"] = np.nan
 
-        # AI END
     def _add_volume_features(self):
 
         self.features["relative_volume20"] = (self.data["adjVolume"] / self.data["adjVolume"].rolling(window=20).mean())
@@ -80,5 +77,4 @@ class FeatureEngineer:
         self._add_volume_features()
         self._add_OHLC_features()
 
-        self.features[FEATURE_COLUMNS] = self.features[FEATURE_COLUMNS].apply(pd.to_numeric, errors="raise")
         return self.features

@@ -38,7 +38,7 @@ The existing raw file is `data/raw/spy_1999-01-03_2017-12-31.csv`.
 The **missing range is 2018-01-01 through 2025-12-31**. Fetch it once:
 
 ```powershell
-.\.venv\Scripts\python.exe -B main.py spy 2018-01-01 2025-12-31 daily
+.\.venv\Scripts\python.exe -B -c "from dotenv import load_dotenv; import os; from main import run_pipeline; load_dotenv(); run_pipeline('spy', '2018-01-01', '2025-12-31', 'daily', os.getenv('API_KEY'))"
 ```
 
 That command generates outputs for the new range too, but use the combined
@@ -71,6 +71,9 @@ Alternatively, without an existing cache, fetch the complete range directly:
 ```powershell
 .\.venv\Scripts\python.exe -B main.py spy 1999-01-03 2025-12-31 daily
 ```
+
+`main.py` runs data preparation, both-period model comparison, and backtesting.
+Use the `run_pipeline` API shown above for data preparation alone.
 
 The pipeline caches by symbol and requested dates. Separate date-range caches
 are not merged automatically. For requests divided into smaller chunks, add
@@ -178,10 +181,12 @@ exactly zero; it is mainly a return-error baseline, not a directional trading
 strategy. Each report includes both model and zero-return metrics, overall
 and per retraining window.
 
-No transaction costs, position sizing, trading returns, Sharpe ratio, or
-uncertainty intervals are implemented. Predictive metrics alone do not establish
-profitability. Define execution and cost assumptions before adding trading
-evaluation; those assumptions must not be chosen from the final test results.
+The end-to-end `main.py` command also saves prediction-driven backtest trades
+and equity curves using the agreed one-share, long/flat rule with zero fees
+and slippage. See [backtester/README.md](backtester/README.md) for timing and
+outputs. The individual training/selection commands in this guide continue to
+report predictive metrics only. Predictive metrics alone do not establish
+profitability.
 
 ## 6. Custom models and sequence adapters
 

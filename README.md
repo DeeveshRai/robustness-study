@@ -45,8 +45,8 @@ append duplicate observations. Raw cached data is reused without modification.
 The cleaned CSV stores cleaned prices; asset metadata is attached at the next
 contract boundary and retained in the feature/target CSV.
 
-Example using an existing cache:
-`.\.venv\Scripts\python.exe -B main.py spy 1999-01-03 2017-12-31 daily`
+Data preparation alone using an existing cache:
+`.\.venv\Scripts\python.exe -B -c "from main import run_pipeline; run_pipeline('spy', '1999-01-03', '2017-12-31', 'daily')"`
 
 ## Feature and target eligibility (stage 3)
 
@@ -221,8 +221,8 @@ outcomes crossing into 2022 are excluded from selection. The final test reads
 that snapshot and retrains at its scheduled 2022--2025 cutoffs using only known
 labels; it does not tune settings. MAE, RMSE, and sign-based directional
 accuracy are reported overall and per window, alongside the zero-return
-baseline. Trading performance is deferred until execution/cost assumptions
-are defined. Built-in selection supports tabular models; custom sequence
+baseline. The end-to-end command also runs the integrated backtester; see its guide
+for execution assumptions and output files. Built-in selection supports tabular models; custom sequence
 models continue to use the runner API.
 
 Use daily SPY prices from 1999 through 2025-12-31 for the common full-history
@@ -231,55 +231,17 @@ raw history before regenerating features. **2026 prices are not required**:
 test targets must exit before 2026, so the final two 2025 feature observations
 are not scored. The guide explains how to merge the caches.
 
-1. Target Generation:
-    1. Predict next opening RETURN:
-        
-        $$
-        y_t = \frac{O_{t+2} - O_{t+1}}{O_{t+1}}
-        $$
-        
-        - Predicting the return from tomorrow's open to the following day's open, based on information available today.
-        - Contract:
-            
-            $$
-            f(X_t) = \hat r_{t+1 -> t+2}
-            $$
-            
-2. Temporal Data Split:
-    1. Preserve original boundaries
-    2. Find best rolling window config in 2018-2021, then apply that config to OOS test in 2022-2025
-3. Preprocessing and Scaling:
-    1. Need to standardise features as they have different numerical distributions and models can be sensitive to feature scale
-    2. Common:
-        
-        $$
-        z = \frac{x - \mu_{train}}{\sigma_{train}}
-        $$
-        
-        CRUCIAL:
-        
-        - Fit the scaler only on the current training window, then apply that fitted scaler to the corresponding prediction data. Otherwise, future information can leak into training
-4. Dataset construction:
-    1. How existing feature vectors are presented to different ML models
-        1. 1) Tabular (2D) → Samples x Features
-        2. 2) Sequence Models (3D) - Samples x time x Features → LSTM, Transformer
+## End-to-end study and backtesting
 
-1. Model Training:
-    1. Accept a Model, prepared dataset and training config
-    2. Rolling window selection MUST occur before fitting:
-        1. Orchestrator chooses historical observations, preps training dataset, fits model and advances to next retraining date
-2. Hyperparameter Selection:
-    - The process is:
-        1. Define candidate configurations.
-        2. Run walk-forward validation during 2018–2021.
-        3. Evaluate the predictions and resulting trading performance.
-        4. Select the configuration using predefined criteria.
-        5. Freeze the selected configuration for 2022–2025.
-3. OOS Prediction + Eval:
-    1. Output:
-        1. Predicted Value → Expected Return
-        2. Actual Value → Realised Return
-        3. Prediction date → Trading Day
-        4. Asset → Stock Identifier
-        5. Optional Uncertainty → Prediction Interval
-    2. ML Pipeline evals predictive quality using metrics like MAE, RMSE and directional Accuracy
+`main.py` now runs market-data preparation, the existing fixed-setting
+Ridge/random forest comparison, and prediction-driven backtesting:
+
+```powershell
+.\.venv\Scripts\python.exe -B main.py spy 1999-01-03 2025-12-31 daily
+```
+
+Supply history covering both 2018–2021 validation and 2022–2025 testing, plus
+training history and indicator warm-up. For preparation alone use the unchanged Python
+API `main.run_pipeline(symbol, start, end, "daily", api_key)`.
+See [backtester/README.md](backtester/README.md) for the signal/timing rules
+and saved predictions, trades, equity curves, and predictive metrics.

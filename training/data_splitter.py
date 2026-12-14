@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from data_pipeline.contracts import prepare_daily_observations
-from training.preprocessing import Preprocessor  # Preserve the existing import location.
+from training.preprocessing import Preprocessor
 
 
 @dataclass(frozen=True)
@@ -18,15 +18,22 @@ class WindowConfig:
     def __post_init__(self):
         if self.mode not in ("expanding", "fixed"):
             raise ValueError("mode must be 'expanding' or 'fixed'")
+        
         for name in ("validation_months", "step_months"):
-            value = getattr(self, name)
+             
+            value = getattr(self, name)    
+
             if type(value) is not int or value <= 0:
                 raise ValueError(f"{name} must be a positive integer")
+            
         if self.step_months != self.validation_months:
             raise ValueError("step_months must equal validation_months for contiguous, non-overlapping predictions")
+        
         if self.mode == "fixed":
+
             if type(self.train_years) is not int or self.train_years <= 0:
                 raise ValueError("Fixed windows require positive integer train_years")
+            
         elif self.train_years is not None:
             raise ValueError("Expanding windows do not use train_years")
 
@@ -40,13 +47,17 @@ class DataSplitter:
     def _prepare(self, df):
         """Read model-ready rows, including CSV-loaded date strings."""
         result = prepare_daily_observations(df)
+
         for column in ("target_entry_date", "target_exit_date"):
             result[column] = pd.to_datetime(result[column], utc=True, errors="raise")
+             
         if result[["target_entry_date", "target_exit_date"]].isna().any().any():
-            raise ValueError("Use model-ready rows with complete target dates")
+            raise ValueError("Use model-ready rows with complete target dates")        
+         
         if not ((result["date"] < result["target_entry_date"])
                 & (result["target_entry_date"] < result["target_exit_date"])).all():
             raise ValueError("Expected feature date < target entry < target exit")
+        
         return result
 
     def split(self, df, config: WindowConfig, period="validation"):
@@ -58,11 +69,14 @@ class DataSplitter:
         2022 for validation, 2026 for test. Test windows use the same historical
         availability rule and may learn from earlier, already known test labels.
         """
+
         if period not in ("validation", "test"):
             raise ValueError("period must be 'validation' or 'test'")
+        
         data = self._prepare(df)
         validation_start = self.VALIDATION_START if period == "validation" else self.TEST_START
         period_end = self.TEST_START if period == "validation" else self.TEST_END
+
         while validation_start < period_end:
             validation_end = min(
                 validation_start + pd.DateOffset(months=config.validation_months),
@@ -84,9 +98,12 @@ class DataSplitter:
                 & (data["date"] < validation_end)
                 & (data["target_exit_date"] < period_end)
             ].copy()
+              
             if train.empty or validation.empty:
                 raise ValueError(f"Empty training or validation window at {validation_start.date()}; check data coverage")
+            
             yield train, validation
+
             validation_start += pd.DateOffset(months=config.step_months)
 
     def get_test_set(self, df):

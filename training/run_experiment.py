@@ -24,6 +24,7 @@ def main():
     test.add_argument("output_dir", type=Path)
     args = parser.parse_args()
     data = pd.read_csv(args.model_ready)
+
     if args.command == "select":
         candidates = [Candidate.from_dict(item) for item in json.loads(args.candidates.read_text())]
         result = select_configuration(data, candidates, args.metric)
@@ -38,6 +39,7 @@ def main():
         pd.concat(reports, ignore_index=True).to_csv(args.output_dir / "validation_metrics.csv", index=False)
         (args.output_dir / "candidates.json").write_text(json.dumps([asdict(c) for c in candidates], indent=2))
         print(f"Selected {result.selected.to_dict()['candidate']['name']} using validation {args.metric}")
+        
     else:
         selected = FrozenSelection.from_dict(json.loads(args.selected.read_text()))
         result, metrics = evaluate_frozen_configuration(data, selected)
