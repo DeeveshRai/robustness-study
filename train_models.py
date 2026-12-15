@@ -27,6 +27,7 @@ from training.data_splitter import DataSplitter, WindowConfig
 from training.evaluation import regression_metrics
 from training.models import create_model
 from training.walk_forward import WalkForwardRunner
+from registries import create_strategy
 
 
 ROOT = Path(__file__).resolve().parent
@@ -42,13 +43,18 @@ MODEL_PARAMETERS = {
 }
 
 
-def train_and_evaluate(data, periods, *, prices=None, output_dir=None, starting_cash=1000):
+def train_and_evaluate(data, periods, *, prices=None, output_dir=None, starting_cash=1000,
+                       model_parameters=None, strategy="directional", strategy_parameters=None):
     """Return pooled model/baseline metrics for each requested period."""
     if prices is not None:
         if output_dir is None:
             raise ValueError("An output directory is required for backtest results")
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
+    model_parameters = MODEL_PARAMETERS if model_parameters is None else model_parameters
+    if not model_parameters:
+        raise ValueError("At least one model is required")
+    create_strategy(strategy, strategy_parameters)  # Validate before training.
     window = WindowConfig("fixed", train_years=5, validation_months=3, step_months=3)
     rows = []
     for period in periods:
@@ -59,7 +65,7 @@ def train_and_evaluate(data, periods, *, prices=None, output_dir=None, starting_
                 & (data.target_exit_date < DataSplitter.TEST_START)
             ]
         reference = None
-        for model_name, parameters in MODEL_PARAMETERS.items():
+        for model_name, parameters in model_parameters.items():
             print(f"Training {model_name}: {period}...", flush=True)
             result = WalkForwardRunner().run(
                 period_data,
@@ -71,7 +77,10 @@ def train_and_evaluate(data, periods, *, prices=None, output_dir=None, starting_
             if prices is not None:
                 prefix = f"{model_name}_{period}"
                 predictions.to_csv(output_dir / f"{prefix}_predictions.csv", index=False)
-                backtest = Loop(prices, predictions, starting_cash)
+                backtest = Loop(
+                    prices, predictions, starting_cash,
+                    strategy=create_strategy(strategy, strategy_parameters),
+                )
                 backtest.iterate_bars()
                 backtest.save(output_dir, prefix)
             keys = predictions[["asset", "date", "actual_return"]].reset_index(drop=True)
@@ -82,7 +91,7 @@ def train_and_evaluate(data, periods, *, prices=None, output_dir=None, starting_
                 reference = keys
             actual = predictions.actual_return.to_numpy()
             forecasts = {model_name: predictions.predicted_return.to_numpy()}
-            if model_name == next(iter(MODEL_PARAMETERS)):
+            if model_name == next(iter(model_parameters)):
                 # Baselines are identical for both models, so report them once.
                 means = {}
                 for fitted in result.windows:

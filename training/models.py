@@ -1,16 +1,9 @@
 """Built-in tabular regressors. Each call constructs an unfitted model."""
 
-from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
-from sklearn.linear_model import ElasticNet, LinearRegression, Ridge
+from registries import MODEL_REGISTRY
 
 
-MODEL_TYPES = {
-    "ridge": Ridge,
-    "linear": LinearRegression,
-    "elastic_net": ElasticNet,
-    "random_forest": RandomForestRegressor,
-    "hist_gradient_boosting": HistGradientBoostingRegressor,
-}
+MODEL_TYPES = MODEL_REGISTRY  # Backwards-compatible name for existing training CLIs.
 
 
 def create_model(name, parameters=None):

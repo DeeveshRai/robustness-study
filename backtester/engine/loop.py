@@ -5,12 +5,14 @@ import pandas as pd
 
 from backtester.engine.execution import ExecutionV1
 from backtester.engine.portfolio import Portfolio
-from backtester.strategies.predictions import PredictionStrategy
+from backtester.strategies.base import Signal, Strategy
 from data_pipeline.contracts import prepare_daily_observations
+from prediction import Prediction
+from registries import create_strategy
 
 
 class Loop:
-    def __init__(self, prices, predictions, starting_cash=1000):
+    def __init__(self, prices, predictions, starting_cash=1000, *, strategy: Strategy | None = None):
         predictions = predictions.copy()
         if predictions.empty:
             raise ValueError("Backtesting requires predictions")
@@ -37,17 +39,24 @@ class Loop:
             (prices.date >= predictions.date.min())
             & (prices.date <= predictions.target_exit_date.max())
         ]
-        self.strategy = PredictionStrategy(predictions)
+        self.strategy = create_strategy() if strategy is None else strategy
+        if not isinstance(self.strategy, Strategy):
+            raise TypeError("strategy must implement Strategy")
+        self.predictions = {
+            row.date: (Prediction.from_row(row), row.target_entry_date, row.target_exit_date)
+            for row in predictions.itertuples(index=False)
+        }
         self.portfolio = Portfolio(starting_cash)
         self.execution = ExecutionV1(0, 0, self.portfolio)
         self.trade_record_store = []
         self.equity_curve = []
 
     def iterate_bars(self):
+        scheduled = {}
         for row in self.prices.itertuples(index=False):
-            signal = self.strategy.on_bar(row.date)
+            signal = scheduled.pop(row.date, Signal.NO_CHANGE)
             trade = self.execution.execute(
-                signal, self.portfolio.position, row.adjOpen, row.date, 1
+                signal.value, self.portfolio.position, row.adjOpen, row.date, 1
             )
             if trade != "NO_CHANGE":
                 self.trade_record_store.append(trade)
@@ -55,6 +64,13 @@ class Loop:
                 "timestamp": row.date,
                 "equity": self.portfolio.calculate_equity(row.adjClose),
             })
+            # A forecast becomes available only after this observation bar.
+            if row.date in self.predictions:
+                prediction, entry, exit_date = self.predictions[row.date]
+                signal = Signal(self.strategy.generate_signal(prediction))
+                scheduled[entry] = signal
+                # A newer prediction takes precedence over the older expiry.
+                scheduled.setdefault(exit_date, Signal.FLAT)
 
     def save(self, output_dir, prefix):
         from pathlib import Path

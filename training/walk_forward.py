@@ -11,6 +11,7 @@ from training.data_splitter import DataSplitter, WindowConfig
 from training.dataset_gen import DatasetGenerator
 from training.model_training import ModelTrainer, TrainingConfig
 from training.preprocessing import Preprocessor
+from prediction import Prediction
 
 
 @dataclass
@@ -88,7 +89,12 @@ class WalkForwardRunner:
                 raise ValueError("model_factory must return a fresh model for each window")
             trainer = ModelTrainer(model, config).fit(training_data)
             output = prediction_data.metadata.copy()
-            output["predicted_return"] = trainer.predict(prediction_data)
+            forecasts = [
+                Prediction(row.date, row.asset, value)
+                for row, value in zip(output.itertuples(index=False), trainer.predict(prediction_data))
+            ]
+            # Keep the saved CSV schema while validating the shared model output.
+            output["predicted_return"] = [forecast.predicted_return for forecast in forecasts]
             output["actual_return"] = prediction_data.y
             output["baseline_prediction"] = np.zeros(len(output))
             output["window_id"] = window_id
